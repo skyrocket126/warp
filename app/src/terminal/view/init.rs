@@ -615,6 +615,14 @@ pub fn init(app: &mut AppContext) {
         .with_context_predicate(
             id!("Terminal") & ne!("TerminalView_BlockSelectionCardinality", "None"),
         ),
+        EditableBinding::new(
+            "terminal:copy_prompt_command_and_output",
+            "Copy prompt, command and output",
+            TerminalAction::CopyPromptCommandAndOutput,
+        )
+        .with_context_predicate(
+            id!("Terminal") & ne!("TerminalView_BlockSelectionCardinality", "None"),
+        ),
     ]);
 
     app.register_editable_bindings([

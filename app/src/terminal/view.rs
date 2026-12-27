@@ -1400,6 +1400,7 @@ pub enum ContextMenuAction {
         url_content: String,
     },
     CopyBlocks,
+    CopyBlocksWithPrompt,
     CopyBlockCommands,
     CopyBlockOutputs,
     CopyBlockFilteredOutputs,
@@ -1536,6 +1537,7 @@ impl fmt::Debug for ContextMenuAction {
             InsertSelectedText => f.write_str("InsertSelectedText"),
             CopySelectedText => f.write_str("CopySelectedText"),
             CopyBlocks => f.write_str("CopyBlocks"),
+            CopyBlocksWithPrompt => f.write_str("CopyBlocksWithPrompt"),
             CopyBlockCommands => f.write_str("CopyBlockCommands"),
             CopyBlockOutputs => f.write_str("CopyBlockOutputs"),
             OpenShareBlockModal { block_index } => {
@@ -2219,6 +2221,7 @@ pub enum BlockEntity {
     Output,
     FilteredOutput,
     CommandAndOutput,
+    PromptCommandAndOutput,
 }
 
 impl BlockEntity {
@@ -2228,6 +2231,7 @@ impl BlockEntity {
             BlockEntity::Output => "Output",
             BlockEntity::CommandAndOutput => "Both",
             BlockEntity::FilteredOutput => "FilteredOutput",
+            BlockEntity::PromptCommandAndOutput => "PromptAndBoth",
         }
     }
 }
@@ -17779,6 +17783,16 @@ impl TerminalView {
                         ))
                         .with_disabled(is_copy_both_disabled)
                         .into_item(),
+                    MenuItemFields::new("Copy prompt, command and output")
+                        .with_on_select_action(TerminalAction::ContextMenu(
+                            ContextMenuAction::CopyBlocksWithPrompt,
+                        ))
+                        .with_key_shortcut_label(keybinding_name_to_display_string(
+                            "terminal:copy_prompt_command_and_output",
+                            ctx,
+                        ))
+                        .with_disabled(is_copy_both_disabled)
+                        .into_item(),
                     MenuItemFields::new(copy_commands_str)
                         .with_on_select_action(TerminalAction::ContextMenu(
                             ContextMenuAction::CopyBlockCommands,
@@ -17802,7 +17816,7 @@ impl TerminalView {
                     // Copy filtered output option and assign the "terminal:copy_outputs" keybinding to it.
                     if tail_block.has_active_filter() {
                         items.insert(
-                            1,
+                            2,
                             MenuItemFields::new("Copy filtered output")
                                 .with_on_select_action(TerminalAction::ContextMenu(
                                     ContextMenuAction::CopyBlockFilteredOutputs,
@@ -17813,12 +17827,12 @@ impl TerminalView {
                                 ))
                                 .into_item(),
                         );
-                        items.insert(2, copy_output_menu_item.into_item());
+                        items.insert(3, copy_output_menu_item.into_item());
                     } else {
                         copy_output_menu_item = copy_output_menu_item.with_key_shortcut_label(
                             keybinding_name_to_display_string("terminal:copy_outputs", ctx),
                         );
-                        items.insert(2, copy_output_menu_item.into_item());
+                        items.insert(3, copy_output_menu_item.into_item());
                     }
 
                     let mut prompt_items = self.copy_prompt_menu_items(
@@ -22336,7 +22350,13 @@ impl TerminalView {
             ctx.notify();
         });
 
-        let selected_block_contents = self.selected_block_contents_as_string(entity, "\n", ctx);
+        // Each block starts with its own prompt line, so separate blocks with a blank line.
+        let separator = match entity {
+            BlockEntity::PromptCommandAndOutput => "\n\n",
+            _ => "\n",
+        };
+        let selected_block_contents =
+            self.selected_block_contents_as_string(entity, separator, ctx);
         ctx.clipboard()
             .write(ClipboardContent::plain_text(selected_block_contents));
         self.close_context_menu(ctx, true);
@@ -22370,6 +22390,9 @@ impl TerminalView {
                     BlockEntity::Output => block.output_to_string_force_full_grid_contents(),
                     BlockEntity::CommandAndOutput => block.command_and_output_to_string(),
                     BlockEntity::FilteredOutput => block.output_to_string(),
+                    BlockEntity::PromptCommandAndOutput => {
+                        block.prompt_command_and_output_to_string()
+                    }
                 };
 
                 if !block_str.trim().is_empty() {
@@ -26012,6 +26035,7 @@ impl TerminalView {
             CopySelectedText => self.context_menu_copy_selected_text(ctx),
             CopyUrl { url_content } => self.context_menu_copy_url(url_content, ctx),
             CopyBlocks => self.context_menu_copy_blocks(ctx),
+            CopyBlocksWithPrompt => self.copy_blocks(BlockEntity::PromptCommandAndOutput, ctx),
             CopyBlockCommands => self.context_menu_copy_block_commands(ctx),
             CopyBlockOutputs => self.context_menu_copy_block_outputs(ctx),
             OpenShareBlockModal { block_index } => {
@@ -27660,6 +27684,7 @@ impl TypedActionView for TerminalView {
             | MiddleClickOnGrid { .. }
             | MiddleClickOnInput
             | CopyCommands
+            | CopyPromptCommandAndOutput
             | MaybeHoverSecret { .. }
             | CopyGitBranch
             | OpenShareModal
@@ -27977,6 +28002,11 @@ impl TypedActionView for TerminalView {
             Copy => self.copy(ctx),
             CopyOutputs => self.copy_outputs(ctx),
             CopyCommands => self.copy_commands(ctx),
+            CopyPromptCommandAndOutput => {
+                if !self.selected_blocks.is_empty() {
+                    self.copy_blocks(BlockEntity::PromptCommandAndOutput, ctx);
+                }
+            }
             CopyGitBranch => {
                 let prompt_position = match self.selected_blocks.tail() {
                     Some(selected_block_index) => PromptPosition::Block(selected_block_index),

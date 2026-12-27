@@ -2255,6 +2255,34 @@ impl Block {
         }
     }
 
+    /// Returns the command and its output, prefixed with a `user@host:pwd$` prompt built from the
+    /// block's metadata rather than from the rendered prompt. The copied text therefore records
+    /// where the command ran regardless of the prompt settings.
+    pub fn prompt_command_and_output_to_string(&self) -> String {
+        let pwd = self
+            .pwd
+            .as_ref()
+            .map(|pwd| user_friendly_path(pwd.as_str(), self.home_dir.as_deref()));
+        let location = match (&self.shell_host, pwd) {
+            (Some(shell_host), Some(pwd)) => {
+                format!("{}@{}:{pwd}", shell_host.user, shell_host.hostname)
+            }
+            (Some(shell_host), None) => format!("{}@{}", shell_host.user, shell_host.hostname),
+            (None, Some(pwd)) => pwd.into_owned(),
+            (None, None) => String::new(),
+        };
+        let is_root = self
+            .shell_host
+            .as_ref()
+            .is_some_and(|shell_host| shell_host.user == "root");
+        let sigil = if is_root { '#' } else { '$' };
+        format!(
+            "{location}{sigil} {}\n{}",
+            self.command_to_string(),
+            self.output_to_string()
+        )
+    }
+
     pub fn output_with_secrets_unobfuscated(&self) -> String {
         self.output_grid()
             .contents_to_string_with_secrets_unobfuscated(false, None)
