@@ -136,7 +136,6 @@ fn main() -> Result<()> {
             app_target_dir(&cargo_full_profile).expect("Could not get app target directory");
         copy_windows_assets(&target_dir);
 
-        #[cfg(windows)]
         embed_resource_file(&target_dir);
     }
 
@@ -468,7 +467,8 @@ fn copy_windows_assets(target_dir: &Path) {
         .expect("Could not copy platform OpenConsole.exe");
 }
 
-#[cfg(windows)]
+// Not gated on `cfg(windows)`: that is the build host here, and the resources must also
+// be embedded when cross-compiling for Windows from another host.
 fn embed_resource_file(target_dir: &Path) {
     use std::io::Write;
 

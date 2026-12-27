@@ -456,12 +456,10 @@ tokio = { workspace = true, features = ["rt-multi-thread", "macros", "process", 
 anyhow = "1.0"
 cc = "1.0"
 cfg_aliases.workspace = true
+embed-resource = "3.0"
 sha2.workspace = true
 walkdir = "2.3.2"
 warp_util.workspace = true
-
-[target.'cfg(windows)'.build-dependencies]
-embed-resource = "3.0"
 
 # Note that we support channel-specific enables for these features
 [features]
