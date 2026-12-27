@@ -1417,7 +1417,7 @@ impl PaneGroup {
 
                 // Runs saved commands on start (terminal and agent modes only).
                 if has_commands && !matches!(pane_mode, PaneMode::Cloud) {
-                    let command_queue = commands.into_iter().map(|cmd| cmd.exec).collect();
+                    let command_queue = commands.into_iter().collect();
                     view.update(ctx, |terminal, ctx| {
                         terminal.set_pending_command_queue(command_queue, ctx);
                     });

@@ -254,6 +254,7 @@ windows:
         PaneTemplateType::PaneTemplate {
             cwd: PathBuf::from("/tmp"),
             commands: vec![CommandTemplate {
+                clear_blocks: false,
                 exec: "echo hello".to_string()
             }],
             is_focused: None,
@@ -300,6 +301,7 @@ windows:
                 PaneTemplateType::PaneTemplate {
                     cwd: PathBuf::from("/tmp/right"),
                     commands: vec![CommandTemplate {
+                        clear_blocks: false,
                         exec: "echo focused".to_string()
                     }],
                     is_focused: Some(true),
@@ -339,6 +341,7 @@ windows:
                 PaneTemplateType::PaneTemplate {
                     cwd: PathBuf::from("/tmp/left"),
                     commands: vec![CommandTemplate {
+                        clear_blocks: false,
                         exec: "echo first".to_string()
                     }],
                     is_focused: None,

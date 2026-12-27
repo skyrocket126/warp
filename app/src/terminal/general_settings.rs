@@ -27,6 +27,16 @@ define_settings_group!(GeneralSettings, settings: [
         toml_path: "general.quit_on_last_window_closed",
         description: "Whether to quit Warp when the last window is closed.",
     },
+    block_log_dir: BlockLogDir {
+        type: String,
+        default: String::new(),
+        supported_platforms: SupportedPlatforms::DESKTOP,
+        sync_to_cloud: SyncToCloud::Never,
+        surface: settings::SettingSurfaces::GUI,
+        private: false,
+        toml_path: "general.block_log_dir",
+        description: "Directory to append a plain-text record of every completed command block to, as <hostname>/<date>.log. Empty disables the log.",
+    },
     restore_session: RestoreSession {
         type: bool,
         default: true,

@@ -384,6 +384,7 @@ fn resolve_pane_node(
             .map(|cmds| {
                 cmds.iter()
                     .map(|cmd| CommandTemplate {
+                        clear_blocks: false,
                         exec: handlebars::render_template(cmd, quoted),
                     })
                     .collect()

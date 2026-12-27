@@ -375,6 +375,7 @@ use crate::env_vars::EnvVarExt;
 use crate::env_vars::env_var_collection_block::{
     EnvVarCollectionBlock, EnvVarCollectionBlockEvent,
 };
+use crate::launch_configs::launch_config::CommandTemplate;
 use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields};
 use crate::pane_group::focus_state::PaneFocusHandle;
 use crate::pane_group::{
@@ -2643,7 +2644,10 @@ pub struct TerminalView {
     awaiting_pending_command_completion: bool,
     /// Commands that should run as separate blocks after the active pending
     /// command finishes successfully.
-    pending_command_queue: VecDeque<String>,
+    pending_command_queue: VecDeque<CommandTemplate>,
+    /// Whether to clear the blocks once the pending command taken from the
+    /// queue has completed.
+    clear_blocks_after_pending_command: bool,
     /// When true, enter agent view after pending setup commands complete
     /// (i.e. after `PendingCommandCompleted` is emitted). Set by
     /// `pane_tree_from_template_recursive` when a tab config has both
@@ -4428,6 +4432,7 @@ impl TerminalView {
             is_login_shell_bootstrapped: false,
             awaiting_pending_command_completion: false,
             pending_command_queue: Default::default(),
+            clear_blocks_after_pending_command: false,
             enter_agent_view_after_pending_commands: false,
             slow_bootstrap_banner,
             is_slow_bootstrap_banner_open: false,
@@ -10091,6 +10096,30 @@ impl TerminalView {
         self.model.lock().push_user_input(input);
     }
 
+    /// Appends the completed block at `index` to the on-disk block log, when
+    /// the user has configured a directory for it.
+    fn log_completed_block(&self, index: BlockIndex, ctx: &AppContext) {
+        let dir = GeneralSettings::as_ref(ctx).block_log_dir.value().clone();
+        if dir.is_empty() {
+            return;
+        }
+        let model = self.model.lock();
+        let Some(block) = model.block_list().block_at(index) else {
+            return;
+        };
+        super::block_log::append(super::block_log::BlockLogEntry {
+            dir: PathBuf::from(dir),
+            hostname: block.shell_host().map(|shell_host| shell_host.hostname),
+            completed_at: block
+                .completed_ts()
+                .copied()
+                .unwrap_or_else(chrono::Local::now),
+            duration: block.duration(),
+            exit_code: block.exit_code().value(),
+            text: block.prompt_command_and_output_with_secrets_unobfuscated(),
+        });
+    }
+
     pub fn set_pending_command(&self, exec: &str, ctx: &mut ViewContext<Self>) {
         self.input.update(ctx, |input, ctx| {
             input.set_pending_command(exec, ctx);
@@ -10099,7 +10128,7 @@ impl TerminalView {
 
     pub fn set_pending_command_queue(
         &mut self,
-        commands: Vec<String>,
+        commands: Vec<CommandTemplate>,
         ctx: &mut ViewContext<Self>,
     ) {
         self.pending_command_queue = commands.into_iter().collect();
@@ -10114,7 +10143,8 @@ impl TerminalView {
             return false;
         };
 
-        self.set_pending_command(&command, ctx);
+        self.clear_blocks_after_pending_command = command.clear_blocks;
+        self.set_pending_command(&command.exec, ctx);
         true
     }
 
@@ -13117,6 +13147,10 @@ impl TerminalView {
                     ctx,
                 );
 
+                if let BlockType::User(user_block_completed) = &block_type {
+                    self.log_completed_block(user_block_completed.index, ctx);
+                }
+
                 let pending_command_succeeded = match &block_type {
                     BlockType::User(user_block_completed) => Some(
                         user_block_completed
@@ -13128,6 +13162,18 @@ impl TerminalView {
                             .exit_code
                             .was_successful(),
                     ),
+                    // A queued command that opens a nested session (e.g. `ssh`)
+                    // is finished silently when the nested shell initializes, so
+                    // the first completion seen after it is one of that shell's
+                    // bootstrap blocks. Treat that as the command having
+                    // succeeded, so the rest of the queue runs inside the new
+                    // session once it has bootstrapped. Without this the queue
+                    // stalls until the user's own first command completes.
+                    BlockType::BootstrapHidden | BlockType::BootstrapVisible(_)
+                        if self.awaiting_pending_command_completion =>
+                    {
+                        Some(true)
+                    }
                     BlockType::BootstrapHidden
                     | BlockType::BootstrapVisible(_)
                     | BlockType::Restored
@@ -13142,6 +13188,18 @@ impl TerminalView {
                     && let Some(command_succeeded) = pending_command_succeeded
                 {
                     self.awaiting_pending_command_completion = false;
+                    if std::mem::take(&mut self.clear_blocks_after_pending_command)
+                        && command_succeeded
+                    {
+                        // Clear once this event has been handled, rather than
+                        // pulling the block list out from under the rest of it.
+                        let _ = ctx.spawn(
+                            async move {
+                                warpui::r#async::Timer::after(EXECUTE_PENDING_COMMAND_DELAY).await;
+                            },
+                            |view, _, ctx| view.clear_buffer(ctx),
+                        );
+                    }
                     if command_succeeded && self.set_next_pending_command_from_queue(ctx) {
                         // The delayed pending-command scheduler below will
                         // submit the next queued command as a separate block.

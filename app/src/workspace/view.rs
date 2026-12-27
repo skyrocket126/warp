@@ -3945,7 +3945,13 @@ impl Workspace {
         // one group container, so interleaved membership would render as two
         // containers sharing one id. `resolve_group_memberships` collapses that
         // to the first run of each group; see its docs for why.
-        if let Some(chrome) = window.chrome {
+        if let Some(chrome) = window.chrome.clone() {
+            if chrome.hide_tab_bar {
+                // With vertical tabs the tab list lives in a side panel
+                // rather than the tab bar, so start with it closed too. It
+                // can still be opened from the tab bar.
+                self.vertical_tabs_panel_open = false;
+            }
             self.chrome = chrome;
         }
 
@@ -21057,41 +21063,45 @@ impl Workspace {
     }
 
     /// Wraps the window content in the border and background tint a launch
-    /// config asked for via [`WindowChromeTemplate`], both in the active tab's
-    /// color. A window whose active tab has no color is left untouched.
+    /// config asked for via [`WindowChromeTemplate`]. Both use the config's
+    /// color, falling back to the active tab's color; with neither, the
+    /// content is left untouched.
     fn render_tab_color_chrome(
         &self,
         content: Box<dyn Element>,
         appearance: &Appearance,
     ) -> Box<dyn Element> {
-        let WindowChromeTemplate {
-            tab_color_border,
-            tab_color_tint,
-            ..
-        } = self.chrome;
-        if tab_color_border == 0 && tab_color_tint == 0 {
+        let border_width = self.chrome.border_width;
+        let tint_opacity = self.chrome.tint_opacity;
+        if border_width == 0 && tint_opacity == 0 {
             return content;
         }
-        let Some(color) = self
-            .tabs
-            .get(self.active_tab_index)
-            .and_then(|tab| tab.color())
-        else {
+        let configured_color = self
+            .chrome
+            .color
+            .as_deref()
+            .and_then(|hex| warp_core::ui::color::hex_color::coloru_from_hex_string(hex).ok());
+        let tab_color = || -> Option<ColorU> {
+            let color = self.tabs.get(self.active_tab_index)?.color()?;
+            Some(
+                color
+                    .to_ansi_color(&appearance.theme().terminal_colors().normal)
+                    .into(),
+            )
+        };
+        let Some(color) = configured_color.or_else(tab_color) else {
             return content;
         };
-        let color: ColorU = color
-            .to_ansi_color(&appearance.theme().terminal_colors().normal)
-            .into();
 
         let mut container = Container::new(content);
-        if tab_color_tint > 0 {
-            let alpha = (u16::from(tab_color_tint.min(100)) * 255 / 100) as u8;
+        if tint_opacity > 0 {
+            let alpha = (u16::from(tint_opacity.min(100)) * 255 / 100) as u8;
             container =
                 container.with_background_color(ColorU::new(color.r, color.g, color.b, alpha));
         }
-        if tab_color_border > 0 {
+        if border_width > 0 {
             container = container
-                .with_border(Border::all(f32::from(tab_color_border)).with_border_color(color));
+                .with_border(Border::all(f32::from(border_width)).with_border_color(color));
         }
         container.finish()
     }

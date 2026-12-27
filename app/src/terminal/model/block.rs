@@ -2259,6 +2259,16 @@ impl Block {
     /// block's metadata rather than from the rendered prompt. The copied text therefore records
     /// where the command ran regardless of the prompt settings.
     pub fn prompt_command_and_output_to_string(&self) -> String {
+        format!(
+            "{} {}\n{}",
+            self.metadata_prompt(),
+            self.command_to_string(),
+            self.output_to_string()
+        )
+    }
+
+    /// A `user@host:pwd$` prompt built from the block's metadata.
+    fn metadata_prompt(&self) -> String {
         let pwd = self
             .pwd
             .as_ref()
@@ -2276,16 +2286,24 @@ impl Block {
             .as_ref()
             .is_some_and(|shell_host| shell_host.user == "root");
         let sigil = if is_root { '#' } else { '$' };
-        format!(
-            "{location}{sigil} {}\n{}",
-            self.command_to_string(),
-            self.output_to_string()
-        )
+        format!("{location}{sigil}")
     }
 
     pub fn output_with_secrets_unobfuscated(&self) -> String {
         self.output_grid()
             .contents_to_string_with_secrets_unobfuscated(false, None)
+    }
+
+    /// Like [`Self::prompt_command_and_output_to_string`], but with secrets left as they were
+    /// typed and printed. Meant for the user's own on-disk block log, which should be a faithful
+    /// record.
+    pub fn prompt_command_and_output_with_secrets_unobfuscated(&self) -> String {
+        format!(
+            "{} {}\n{}",
+            self.metadata_prompt(),
+            self.command_with_secrets_unobfuscated(false),
+            self.output_with_secrets_unobfuscated()
+        )
     }
 
     /// Returns an iterator over all grids in the block.

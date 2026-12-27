@@ -53,18 +53,23 @@ pub struct WindowTemplate {
 /// Per-window chrome a launch config can ask for, e.g. for a single-purpose
 /// window where the tab bar is noise but the tab's color still has to be
 /// visible.
-#[derive(Clone, Copy, Serialize, Deserialize, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Serialize, Deserialize, Debug, Default, PartialEq, Eq)]
 #[serde(default)]
 pub struct WindowChromeTemplate {
     /// Show the tab bar only while the top edge of the window is hovered,
-    /// regardless of the app-wide workspace decoration setting.
+    /// regardless of the app-wide workspace decoration setting, and start
+    /// with the vertical tabs panel closed.
     pub hide_tab_bar: bool,
-    /// Width in pixels of a border around the window content, drawn in the
-    /// active tab's color. `0` draws no border.
-    pub tab_color_border: u8,
-    /// Opacity (0-100) of a background tint in the active tab's color. `0`
-    /// draws no tint.
-    pub tab_color_tint: u8,
+    /// Color of the border and tint below, as `#rrggbb`. Defaults to the
+    /// active tab's color; a window with neither draws no border or tint.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// Width in pixels of a border around the window content. `0` draws no
+    /// border.
+    pub border_width: u8,
+    /// Opacity (0-100) of a tint over the window background. `0` draws no
+    /// tint.
+    pub tint_opacity: u8,
 }
 
 /// A tab group as stored in a launch config.
@@ -386,11 +391,17 @@ impl From<StateSplitDirection> for SplitDirection {
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
 pub struct CommandTemplate {
     pub exec: String,
+    /// Clear the pane's blocks once this command has completed, so a pane
+    /// can start clean after its setup commands (e.g. after `ssh host`
+    /// printed the remote login banner).
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub clear_blocks: bool,
 }
 
 impl From<&str> for CommandTemplate {
     fn from(s: &str) -> CommandTemplate {
         CommandTemplate {
+            clear_blocks: false,
             exec: s.to_string(),
         }
     }

@@ -13,6 +13,7 @@ use warpui::geometry::vector::Vector2F;
 use warpui::units::Lines;
 use warpui::{AppContext, SingletonEntity, WindowId};
 mod block_list_settings;
+mod block_log;
 
 mod alias;
 pub(crate) mod alt_screen;
