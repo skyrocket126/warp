@@ -44,6 +44,27 @@ pub struct WindowTemplate {
     /// serialized because they are regenerated on every restore.
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub tab_groups: Vec<TabGroupTemplate>,
+    /// Chrome overrides for this window. Only hand-authored configs set this;
+    /// it is not captured when a config is saved from a running window.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub chrome: Option<WindowChromeTemplate>,
+}
+
+/// Per-window chrome a launch config can ask for, e.g. for a single-purpose
+/// window where the tab bar is noise but the tab's color still has to be
+/// visible.
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct WindowChromeTemplate {
+    /// Show the tab bar only while the top edge of the window is hovered,
+    /// regardless of the app-wide workspace decoration setting.
+    pub hide_tab_bar: bool,
+    /// Width in pixels of a border around the window content, drawn in the
+    /// active tab's color. `0` draws no border.
+    pub tab_color_border: u8,
+    /// Opacity (0-100) of a background tint in the active tab's color. `0`
+    /// draws no tint.
+    pub tab_color_tint: u8,
 }
 
 /// A tab group as stored in a launch config.
@@ -123,6 +144,7 @@ impl From<WindowSnapshot> for WindowTemplate {
             active_tab_index,
             tabs,
             tab_groups: tab_groups.into_iter().map(TabGroupTemplate::from).collect(),
+            chrome: None,
         }
     }
 }
@@ -380,6 +402,7 @@ pub fn make_mock_single_window_launch_config() -> LaunchConfig {
         name: "Mocked Config".to_string(),
         active_window_index: Some(0),
         windows: vec![WindowTemplate {
+            chrome: None,
             tab_groups: vec![],
             active_tab_index: Some(0),
             tabs: vec![

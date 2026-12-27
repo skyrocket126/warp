@@ -169,6 +169,7 @@ pub fn test_launch_config_single_child_branch() -> Builder {
             name: "Mocked config".to_owned(),
             active_window_index: Some(0),
             windows: vec![WindowTemplate {
+                chrome: None,
                 tab_groups: vec![],
                 active_tab_index: Some(0),
                 tabs: vec![TabTemplate {
@@ -300,6 +301,7 @@ pub fn test_with_launch_config_with_active_tab_index() -> Builder {
             name: "Mocked config".to_owned(),
             active_window_index: Some(0),
             windows: vec![WindowTemplate {
+                chrome: None,
                 tab_groups: vec![],
                 active_tab_index: Some(1),
                 tabs: vec![
@@ -362,6 +364,7 @@ pub fn test_with_launch_config_with_active_pane() -> Builder {
             name: "Mocked config".to_owned(),
             active_window_index: Some(0),
             windows: vec![WindowTemplate {
+                chrome: None,
                 tab_groups: vec![],
                 active_tab_index: Some(0),
                 tabs: vec![TabTemplate {
@@ -443,6 +446,7 @@ pub fn test_with_launch_config_with_no_active_pane() -> Builder {
             name: "Mocked config".to_owned(),
             active_window_index: Some(0),
             windows: vec![WindowTemplate {
+                chrome: None,
                 tab_groups: vec![],
                 active_tab_index: Some(0),
                 tabs: vec![TabTemplate {
@@ -556,6 +560,7 @@ pub fn test_launch_config_restores_tab_groups() -> Builder {
             name: "Mocked config".to_owned(),
             active_window_index: Some(0),
             windows: vec![WindowTemplate {
+                chrome: None,
                 tab_groups: vec![
                     TabGroupTemplate {
                         name: Some("Backend".to_owned()),
@@ -665,6 +670,7 @@ pub fn test_launch_config_restores_tab_groups_into_active_window() -> Builder {
             name: "Plain config".to_owned(),
             active_window_index: Some(0),
             windows: vec![WindowTemplate {
+                chrome: None,
                 tab_groups: vec![],
                 active_tab_index: Some(0),
                 tabs: vec![tab("first", None), tab("last", None)],
@@ -677,6 +683,7 @@ pub fn test_launch_config_restores_tab_groups_into_active_window() -> Builder {
             name: "Grouped config".to_owned(),
             active_window_index: Some(0),
             windows: vec![WindowTemplate {
+                chrome: None,
                 tab_groups: vec![
                     TabGroupTemplate {
                         name: Some("Backend".to_owned()),
@@ -790,6 +797,7 @@ pub fn test_launch_config_restores_pinned_tab_group_into_pinned_prefix() -> Buil
             name: "Plain config".to_owned(),
             active_window_index: Some(0),
             windows: vec![WindowTemplate {
+                chrome: None,
                 tab_groups: vec![],
                 active_tab_index: Some(0),
                 tabs: vec![tab("first", None), tab("last", None)],
@@ -803,6 +811,7 @@ pub fn test_launch_config_restores_pinned_tab_group_into_pinned_prefix() -> Buil
             name: "Pinned config".to_owned(),
             active_window_index: Some(0),
             windows: vec![WindowTemplate {
+                chrome: None,
                 tab_groups: vec![
                     TabGroupTemplate {
                         name: Some("Backend".to_owned()),
@@ -921,6 +930,7 @@ pub fn test_launch_config_restore_keeps_existing_group_contiguous() -> Builder {
             name: "Grouped config".to_owned(),
             active_window_index: Some(0),
             windows: vec![WindowTemplate {
+                chrome: None,
                 tab_groups: vec![TabGroupTemplate {
                     name: Some("Existing".to_owned()),
                     color: Some(AnsiColorIdentifier::Green),
@@ -939,6 +949,7 @@ pub fn test_launch_config_restore_keeps_existing_group_contiguous() -> Builder {
             name: "Plain config".to_owned(),
             active_window_index: Some(0),
             windows: vec![WindowTemplate {
+                chrome: None,
                 tab_groups: vec![],
                 active_tab_index: Some(0),
                 tabs: vec![tab("first", None), tab("last", None)],

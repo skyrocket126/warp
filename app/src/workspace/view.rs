@@ -294,7 +294,7 @@ use crate::editor::{
 };
 use crate::env_vars::manager::{EnvVarCollectionManager, EnvVarCollectionSource};
 use crate::experiments::{BlockOnboarding, Experiment};
-use crate::launch_configs::launch_config::WindowTemplate;
+use crate::launch_configs::launch_config::{WindowChromeTemplate, WindowTemplate};
 use crate::launch_configs::save_modal::{LaunchConfigModalEvent, LaunchConfigSaveModal};
 use crate::menu::{
     Event as MenuEvent, MENU_VERTICAL_PADDING, Menu, MenuItem, MenuItemFields, MenuSelectionSource,
@@ -1220,6 +1220,8 @@ pub struct Workspace {
     /// for a multi-tab cross-window drag. Reduces chrome (e.g. hides traffic
     /// lights). Cleared when the preview is promoted or hands off its tab.
     is_tab_drag_preview: bool,
+    /// Chrome overrides requested by the launch config that opened this window.
+    chrome: WindowChromeTemplate,
     /// Sidecar menu for submenu-parent items (Terminal, New worktree config) in the
     /// new-session dropdown. Shown as a positioned overlay next to the hovered
     /// parent item, following the model picker sidecar pattern.
@@ -3585,6 +3587,7 @@ impl Workspace {
             pending_pane_group_transfer: false,
             suppress_detach_panes_on_window_close: false,
             is_tab_drag_preview: false,
+            chrome: WindowChromeTemplate::default(),
             new_session_sidecar_menu,
             show_new_session_sidecar: false,
             worktree_sidecar_active: false,
@@ -3942,6 +3945,10 @@ impl Workspace {
         // one group container, so interleaved membership would render as two
         // containers sharing one id. `resolve_group_memberships` collapses that
         // to the first run of each group; see its docs for why.
+        if let Some(chrome) = window.chrome {
+            self.chrome = chrome;
+        }
+
         let group_count = if FeatureFlag::GroupedTabs.is_enabled() {
             window.tab_groups.len()
         } else {
@@ -14590,6 +14597,10 @@ impl Workspace {
             ShowTabBar::Hidden
         };
 
+        if self.chrome.hide_tab_bar {
+            return hovered_visibility;
+        }
+
         match workspace_decoration_visibility {
             WorkspaceDecorationVisibility::OnHover => hovered_visibility,
             // If the tab bar is hidden when fullscreen, show/hide on hover.
@@ -21045,6 +21056,46 @@ impl Workspace {
         )
     }
 
+    /// Wraps the window content in the border and background tint a launch
+    /// config asked for via [`WindowChromeTemplate`], both in the active tab's
+    /// color. A window whose active tab has no color is left untouched.
+    fn render_tab_color_chrome(
+        &self,
+        content: Box<dyn Element>,
+        appearance: &Appearance,
+    ) -> Box<dyn Element> {
+        let WindowChromeTemplate {
+            tab_color_border,
+            tab_color_tint,
+            ..
+        } = self.chrome;
+        if tab_color_border == 0 && tab_color_tint == 0 {
+            return content;
+        }
+        let Some(color) = self
+            .tabs
+            .get(self.active_tab_index)
+            .and_then(|tab| tab.color())
+        else {
+            return content;
+        };
+        let color: ColorU = color
+            .to_ansi_color(&appearance.theme().terminal_colors().normal)
+            .into();
+
+        let mut container = Container::new(content);
+        if tab_color_tint > 0 {
+            let alpha = (u16::from(tab_color_tint.min(100)) * 255 / 100) as u8;
+            container =
+                container.with_background_color(ColorU::new(color.r, color.g, color.b, alpha));
+        }
+        if tab_color_border > 0 {
+            container = container
+                .with_border(Border::all(f32::from(tab_color_border)).with_border_color(color));
+        }
+        container.finish()
+    }
+
     /// Renders the provided content wrapped in the tab bar hover behavior.
     fn render_tab_bar_hoverable(&self, content: Box<dyn Element>) -> Box<dyn Element> {
         Hoverable::new(self.tab_bar_hover_state.clone(), |_| content)
@@ -26961,7 +27012,7 @@ impl View for Workspace {
             let content = self.render_banner_and_active_tab(app, appearance);
             let panels_row = self.render_panels(app, Shrinkable::new(1.0, content).finish(), false);
             outer_column.add_child(Shrinkable::new(1.0, panels_row).finish());
-            Container::new(outer_column.finish())
+            Container::new(self.render_tab_color_chrome(outer_column.finish(), appearance))
                 .with_background(util::get_terminal_background_fill(self.window_id, app))
                 .finish()
         };
