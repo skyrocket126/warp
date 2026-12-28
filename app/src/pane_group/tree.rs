@@ -266,6 +266,38 @@ impl PaneData {
         }
     }
 
+    /// Re-tiles the panes into a grid of at most `columns` columns, keeping
+    /// their order (left to right, top to bottom). With `pin_first`, the
+    /// first pane keeps a full-height column on the left and the rest are
+    /// tiled in the remaining columns. Returns whether the tree changed.
+    ///
+    /// Does nothing while a pane is hidden, since a hidden pane still
+    /// occupies a place in the tree.
+    pub fn arrange(&mut self, columns: usize, pin_first: bool) -> bool {
+        let Some(root) = self.arranged_root(columns, pin_first) else {
+            return false;
+        };
+        self.root = root;
+        true
+    }
+
+    /// Whether [`Self::arrange`] would change the tree.
+    pub fn can_arrange(&self, columns: usize, pin_first: bool) -> bool {
+        self.arranged_root(columns, pin_first).is_some()
+    }
+
+    fn arranged_root(&self, columns: usize, pin_first: bool) -> Option<PaneNode> {
+        if !self.hidden_panes.is_empty() {
+            return None;
+        }
+        let pane_ids = self.root.pane_ids();
+        if pane_ids.is_empty() {
+            return None;
+        }
+        let root = PaneNode::arranged(&pane_ids, columns.max(1), pin_first);
+        (!root.has_same_shape(&self.root)).then_some(root)
+    }
+
     pub fn move_pane(&mut self, id: PaneId, target_pane_id: PaneId, direction: Direction) -> bool {
         if id == target_pane_id {
             return false;
@@ -725,6 +757,88 @@ impl PaneNode {
         match self {
             PaneNode::Leaf(pane) => vec![*pane],
             PaneNode::Branch(branch) => branch.get_children(),
+        }
+    }
+
+    /// A branch over `nodes`, or the node itself when there is only one.
+    fn branch_of(axis: SplitDirection, mut nodes: Vec<(PaneFlex, PaneNode)>) -> PaneNode {
+        if nodes.len() == 1 {
+            // Safety: We know there is exactly one node in the list
+            return nodes.pop().unwrap().1;
+        }
+        let dividers = iter::repeat_with(Divider::new)
+            .take(nodes.len() - 1)
+            .collect();
+        PaneNode::Branch(PaneBranch {
+            axis,
+            nodes,
+            dividers,
+        })
+    }
+
+    /// How many panes go in each row of a grid of at most `columns` columns.
+    /// The rows are as few as the width allows and then evenly filled, so 4
+    /// panes in up to 3 columns become 2 + 2 rather than 3 + 1.
+    fn panes_per_row(pane_count: usize, columns: usize) -> usize {
+        let rows = pane_count.div_ceil(columns);
+        pane_count.div_ceil(rows)
+    }
+
+    /// Rows of panes stacked top to bottom. `pane_ids` must not be empty.
+    fn grid(pane_ids: &[PaneId], columns: usize) -> PaneNode {
+        let rows = pane_ids
+            .chunks(Self::panes_per_row(pane_ids.len(), columns))
+            .map(|row| {
+                let panes = row
+                    .iter()
+                    .map(|pane_id| (PaneFlex::default(), PaneNode::Leaf(*pane_id)))
+                    .collect();
+                (
+                    PaneFlex::default(),
+                    Self::branch_of(SplitDirection::Horizontal, panes),
+                )
+            })
+            .collect();
+        Self::branch_of(SplitDirection::Vertical, rows)
+    }
+
+    /// The tree [`PaneData::arrange`] produces. `pane_ids` must not be empty.
+    fn arranged(pane_ids: &[PaneId], columns: usize, pin_first: bool) -> PaneNode {
+        match pane_ids {
+            [first, rest @ ..] if pin_first && !rest.is_empty() => {
+                let rest_columns = columns.saturating_sub(1).max(1);
+                // The pinned pane is as wide as one column of the grid.
+                let grid_width = Self::panes_per_row(rest.len(), rest_columns);
+                Self::branch_of(
+                    SplitDirection::Horizontal,
+                    vec![
+                        (PaneFlex::default(), PaneNode::Leaf(*first)),
+                        (
+                            PaneFlex(grid_width as f32 * DEFAULT_FLEX_VALUE),
+                            Self::grid(rest, rest_columns),
+                        ),
+                    ],
+                )
+            }
+            _ => Self::grid(pane_ids, columns),
+        }
+    }
+
+    /// Whether both trees split the same panes the same way, whatever the
+    /// sizes of the panes.
+    fn has_same_shape(&self, other: &PaneNode) -> bool {
+        match (self, other) {
+            (PaneNode::Leaf(pane), PaneNode::Leaf(other_pane)) => pane == other_pane,
+            (PaneNode::Branch(branch), PaneNode::Branch(other_branch)) => {
+                branch.axis == other_branch.axis
+                    && branch.nodes.len() == other_branch.nodes.len()
+                    && branch
+                        .nodes
+                        .iter()
+                        .zip(&other_branch.nodes)
+                        .all(|((_, node), (_, other_node))| node.has_same_shape(other_node))
+            }
+            _ => false,
         }
     }
 

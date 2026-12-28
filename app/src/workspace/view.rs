@@ -294,7 +294,7 @@ use crate::editor::{
 };
 use crate::env_vars::manager::{EnvVarCollectionManager, EnvVarCollectionSource};
 use crate::experiments::{BlockOnboarding, Experiment};
-use crate::launch_configs::launch_config::{WindowChromeTemplate, WindowTemplate};
+use crate::launch_configs::launch_config::{PaneArrangement, WindowChromeTemplate, WindowTemplate};
 use crate::launch_configs::save_modal::{LaunchConfigModalEvent, LaunchConfigSaveModal};
 use crate::menu::{
     Event as MenuEvent, MENU_VERTICAL_PADDING, Menu, MenuItem, MenuItemFields, MenuSelectionSource,
@@ -727,6 +727,13 @@ const FEATURE_INTRO_MODAL_POSITION_ID: &str = "workspace:feature_intro_modal";
 
 // The max length of the title of a fork toast (after which we truncate it).
 const MAX_FORK_TOAST_TITLE_LENGTH: usize = 100;
+
+pub(crate) const ARRANGE_PANES_BINDING_NAME: &str = "workspace:arrange_panes";
+/// "Arrange Panes" gives the window one column of panes per this many pixels
+/// of width.
+const ARRANGED_PANE_COLUMN_WIDTH: f32 = 640.;
+const ARRANGE_PANES_TOAST_ID: &str = "arrange_panes";
+const ARRANGE_PANES_OFFER_REFRESH: Duration = Duration::from_secs(1);
 
 // The max length of the window title (matching conversation title truncation).
 const MAX_WINDOW_TITLE_LENGTH: usize = 80;
@@ -1222,6 +1229,9 @@ pub struct Workspace {
     is_tab_drag_preview: bool,
     /// Chrome overrides requested by the launch config that opened this window.
     chrome: WindowChromeTemplate,
+    /// When resizing the window last offered to arrange the panes. A resize
+    /// arrives as a stream of events, so the offer is refreshed sparingly.
+    arrange_panes_offered_at: Option<Instant>,
     /// Sidecar menu for submenu-parent items (Terminal, New worktree config) in the
     /// new-session dropdown. Shown as a positioned overlay next to the hovered
     /// parent item, following the model picker sidecar pattern.
@@ -3588,6 +3598,7 @@ impl Workspace {
             suppress_detach_panes_on_window_close: false,
             is_tab_drag_preview: false,
             chrome: WindowChromeTemplate::default(),
+            arrange_panes_offered_at: None,
             new_session_sidecar_menu,
             show_new_session_sidecar: false,
             worktree_sidecar_active: false,
@@ -5499,6 +5510,77 @@ impl Workspace {
     pub fn active_tab_pane_group(&self) -> &ViewHandle<PaneGroup> {
         self.get_pane_group_view(self.active_tab_index)
             .expect("Active tab index entry should exist")
+    }
+
+    /// How "Arrange Panes" tiles the active tab at the window's current
+    /// size: the number of columns that fit, and whether the first pane
+    /// keeps a column of its own.
+    fn pane_arrangement(&self, ctx: &AppContext) -> (usize, bool) {
+        let width = ctx
+            .window_bounds(&self.window_id)
+            .map_or(0., |bounds| bounds.width());
+        let columns = ((width / ARRANGED_PANE_COLUMN_WIDTH) as usize).max(1);
+        let pin_first = self.chrome.arrange == Some(PaneArrangement::PinFirst);
+        (columns, pin_first)
+    }
+
+    fn arrange_panes(&mut self, ctx: &mut ViewContext<Self>) {
+        let (columns, pin_first) = self.pane_arrangement(ctx);
+        self.active_tab_pane_group()
+            .clone()
+            .update(ctx, |pane_group, ctx| {
+                pane_group.arrange_panes(columns, pin_first, ctx);
+            });
+        self.dismiss_arrange_panes_offer(ctx);
+    }
+
+    fn dismiss_arrange_panes_offer(&mut self, ctx: &mut ViewContext<Self>) {
+        if self.arrange_panes_offered_at.take().is_some() {
+            self.toast_stack.update(ctx, |toast_stack, ctx| {
+                toast_stack.dismiss_older_toasts(ARRANGE_PANES_TOAST_ID, ctx);
+            });
+        }
+    }
+
+    /// Called as the window is resized. In a window whose launch config asked
+    /// for it, offers to arrange the panes while doing so would change the
+    /// layout. The offer is a toast to click, as the hand is on the mouse.
+    pub fn handle_window_resized(&mut self, ctx: &mut ViewContext<Self>) {
+        if self.chrome.arrange.is_none() {
+            return;
+        }
+        let (columns, pin_first) = self.pane_arrangement(ctx);
+        if !self
+            .active_tab_pane_group()
+            .as_ref(ctx)
+            .can_arrange_panes(columns, pin_first)
+        {
+            self.dismiss_arrange_panes_offer(ctx);
+            return;
+        }
+        // Each toast times out on its own, so re-adding keeps the offer up
+        // until shortly after the resize ends.
+        let now = Instant::now();
+        if self
+            .arrange_panes_offered_at
+            .is_some_and(|offered_at| now.duration_since(offered_at) < ARRANGE_PANES_OFFER_REFRESH)
+        {
+            return;
+        }
+        self.arrange_panes_offered_at = Some(now);
+
+        let mut message = "Click here to arrange the panes to fit the window.".to_string();
+        if let Some(keystroke) = keybinding_name_to_keystroke(ARRANGE_PANES_BINDING_NAME, ctx) {
+            let _ = write!(message, " Or press {}.", keystroke.displayed());
+        }
+        self.toast_stack.update(ctx, |toast_stack, ctx| {
+            let toast = DismissibleToast::default(message)
+                .with_object_id(ARRANGE_PANES_TOAST_ID.to_string())
+                .with_on_body_click(|ctx| {
+                    ctx.dispatch_typed_action(&WorkspaceAction::ArrangePanes);
+                });
+            toast_stack.add_ephemeral_toast(toast, ctx);
+        });
     }
 
     /// Attempts to get selected text from the focused pane.
@@ -25498,6 +25580,7 @@ impl TypedActionView for Workspace {
 
                 self.process_updated_sync_state(ctx);
             }
+            ArrangePanes => self.arrange_panes(ctx),
             ToggleSyncTerminalInputsInTab => {
                 let enabled = SyncedInputState::handle(ctx).update(ctx, |status, _| {
                     let current_pane_group_id = self.active_tab_pane_group().id();

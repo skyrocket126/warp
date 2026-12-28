@@ -3120,6 +3120,15 @@ pub(crate) fn app_callbacks(
         })),
         on_window_resized: Some(Box::new(move |ctx| {
             ctx.dispatch_global_action("workspace:save_app", &());
+            // The callback does not say which window was resized.
+            for window_id in ctx.window_ids().collect::<Vec<_>>() {
+                for workspace in ctx
+                    .views_of_type::<Workspace>(window_id)
+                    .unwrap_or_default()
+                {
+                    workspace.update(ctx, |workspace, ctx| workspace.handle_window_resized(ctx));
+                }
+            }
         })),
         ..Default::default()
     }

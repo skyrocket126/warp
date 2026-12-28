@@ -78,6 +78,22 @@ pub struct WindowChromeTemplate {
     /// reminder of a shortcut this window is meant to be used with.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub toast: Option<String>,
+    /// How "Arrange Panes" tiles this window's tabs. When set, resizing the
+    /// window also offers to arrange the panes whenever that would change
+    /// the layout.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arrange: Option<PaneArrangement>,
+}
+
+/// How the panes of a tab are re-tiled to fit the window.
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PaneArrangement {
+    /// Every pane goes in one grid.
+    Grid,
+    /// The first pane keeps a full-height column on the left and the rest
+    /// go in a grid beside it.
+    PinFirst,
 }
 
 /// Per-pane chrome a launch config can ask for, so panes that look alike

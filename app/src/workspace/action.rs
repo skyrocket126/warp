@@ -422,6 +422,8 @@ pub enum WorkspaceAction {
     /// An action to either cancel syncing
     /// or switch from no syncing/syncing all tabs to syncing within one tab
     ToggleSyncTerminalInputsInTab,
+    /// Re-tile the panes of the active tab to fit the window.
+    ArrangePanes,
     /// An action to force terminal input syncing off
     DisableTerminalInputSync,
     HandleConflictingWorkflow(SyncId),
@@ -1115,6 +1117,7 @@ impl WorkspaceAction {
             | DismissWorkspaceBanner(..)
             | ToggleSyncAllTerminalInputsInAllTabs
             | ToggleSyncTerminalInputsInTab
+            | ArrangePanes
             | DisableTerminalInputSync
             | HandleConflictingWorkflow(_)
             | HandleConflictingEnvVarCollection(_)

@@ -5706,6 +5706,32 @@ impl PaneGroup {
         ctx.emit(Event::AppStateChanged);
     }
 
+    /// Re-tiles the panes of this tab into a grid of at most `columns`
+    /// columns; see [`PaneData::arrange`]. Returns whether anything moved.
+    pub fn arrange_panes(
+        &mut self,
+        columns: usize,
+        pin_first: bool,
+        ctx: &mut ViewContext<Self>,
+    ) -> bool {
+        // As with a move, rearranging invalidates hidden panes.
+        self.panes.clear_hidden_panes_from_move();
+        self.clear_hidden_closed_panes(ctx);
+
+        if !self.panes.arrange(columns, pin_first) {
+            return false;
+        }
+        ctx.notify();
+        ctx.emit(Event::TerminalViewStateChanged);
+        ctx.emit(Event::AppStateChanged);
+        true
+    }
+
+    /// Whether [`Self::arrange_panes`] would move anything.
+    pub fn can_arrange_panes(&self, columns: usize, pin_first: bool) -> bool {
+        self.panes.can_arrange(columns, pin_first)
+    }
+
     /// Returns the ID of the pane immediately previous to the given view
     ///
     /// Will retrieve from the history of selected panes when available
