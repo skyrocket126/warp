@@ -2516,6 +2516,30 @@ fn calculate_cursor_origin(
         )
 }
 
+/// Records where the cursor at `cursor_point` is, without drawing it. This is the position that
+/// the terminal view reports as its active cursor position, which places the IME candidate window.
+pub fn cache_cursor_position(
+    grid_render_params: &GridRenderParams,
+    cursor_point: Point,
+    padding_x: Pixels,
+    grid_origin: Vector2F,
+    ctx: &mut PaintContext,
+    terminal_view_id: EntityId,
+) {
+    let line_top_origin = grid_origin
+        + vec2f(padding_x.as_f32(), 0.)
+        + grid_render_params.cell_size * vec2f(cursor_point.col as f32, cursor_point.row as f32);
+    let cursor_top_origin = calculate_cursor_origin(grid_render_params, line_top_origin, ctx);
+    let cursor_block_size = vec2f(
+        grid_render_params.cell_size.x(),
+        grid_render_params.font_size * DEFAULT_UI_LINE_HEIGHT_RATIO,
+    );
+    ctx.position_cache.cache_position_indefinitely(
+        format!("terminal_view:cursor_{terminal_view_id}"),
+        RectF::new(cursor_top_origin, cursor_block_size),
+    );
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn render_cursor(
     grid_render_params: &GridRenderParams,

@@ -763,19 +763,33 @@ impl Element for AltScreenElement {
 
         // Render cursor if the escape sequence is set.
         // Also suppress the cursor when hide_cursor_cell is active (CLI agent rich input is open).
-        if cursor_visible && !self.grid_render_params.hide_cursor_cell {
-            grid_renderer::render_cursor(
+        if !self.grid_render_params.hide_cursor_cell {
+            if cursor_visible {
+                grid_renderer::render_cursor(
+                    &self.grid_render_params,
+                    grid.cursor_render_point(),
+                    grid.is_cursor_on_wide_char(),
+                    model.alt_screen().cursor_style(),
+                    padding_x,
+                    adjusted_grid_origin,
+                    self.grid_render_params.warp_theme.cursor().into(),
+                    ctx,
+                    self.terminal_view_id,
+                    self.cursor_hint_text.as_mut(),
+                    app,
+                );
+            }
+            // Anchor the IME candidate window to the terminal's own cursor, which is where the
+            // text being composed starts, rather than to the rendered cursor, which moves past
+            // that text with every keystroke. Do this even if the program hid the cursor (e.g. a
+            // TUI that paints its own), so that the candidate window still opens next to it.
+            grid_renderer::cache_cursor_position(
                 &self.grid_render_params,
-                grid.cursor_render_point(),
-                grid.is_cursor_on_wide_char(),
-                model.alt_screen().cursor_style(),
+                grid.cursor_point(),
                 padding_x,
                 adjusted_grid_origin,
-                self.grid_render_params.warp_theme.cursor().into(),
                 ctx,
                 self.terminal_view_id,
-                self.cursor_hint_text.as_mut(),
-                app,
             );
         }
 

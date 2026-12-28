@@ -748,7 +748,10 @@ impl EventLoop {
                 });
             }
             Event::UserEvent(CustomEvent::ActiveCursorPositionUpdated) => {
-                if self.ime_enabled {
+                // On Windows, `Ime::Enabled` only arrives once a composition has started, and the
+                // IME can show its candidate window right away. Keep the cursor area up to date
+                // while no composition is active, so that the window opens at the cursor.
+                if self.ime_enabled || cfg!(windows) {
                     self.update_ime_position();
                 }
             }
