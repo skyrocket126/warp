@@ -5531,7 +5531,10 @@ impl Workspace {
             .update(ctx, |pane_group, ctx| {
                 pane_group.arrange_panes(columns, pin_first, ctx);
             });
-        self.dismiss_arrange_panes_offer(ctx);
+        // This also runs from a click on the offer, i.e. inside an update of
+        // the toast stack, so the toast is left to the stack: a clicked toast
+        // is removed by the click and any other times out.
+        self.arrange_panes_offered_at = None;
     }
 
     fn dismiss_arrange_panes_offer(&mut self, ctx: &mut ViewContext<Self>) {

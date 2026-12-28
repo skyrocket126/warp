@@ -544,8 +544,8 @@ pub fn init(app: &mut AppContext) {
             WorkspaceAction::ArrangePanes,
         )
         .with_context_predicate(id!("Workspace"))
-        .with_mac_key_binding("cmd-ctrl-alt-A")
-        .with_linux_or_windows_key_binding("ctrl-alt-A"),
+        .with_mac_key_binding("cmd-ctrl-alt-a")
+        .with_linux_or_windows_key_binding("ctrl-alt-a"),
         EditableBinding::new(
             TOGGLE_TAB_CONFIGS_MENU_BINDING_NAME,
             "Open tab configs menu",
