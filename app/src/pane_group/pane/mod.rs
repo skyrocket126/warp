@@ -685,11 +685,11 @@ where
 }
 
 /// A border and background tint that mark a pane with a fixed color.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PaneChrome {
     pub color: ColorU,
     /// Width in pixels of the border. `0` draws no border.
-    pub border_width: u8,
+    pub border_width: f32,
     /// Opacity (0-100) of the background tint. `0` draws no tint.
     pub tint_opacity: u8,
 }

@@ -777,7 +777,7 @@ windows:
             - cwd: /tmp/left
               chrome:
                 color: "#ff5555"
-                border_width: 1
+                border_width: 0.4
                 tint_opacity: 8
             - cwd: /tmp/right
 "##,
@@ -801,10 +801,14 @@ windows:
         vec![
             Some(PaneChromeTemplate {
                 color: "#ff5555".to_string(),
-                border_width: 1,
+                border_width: 0.4.into(),
                 tint_opacity: 8,
             }),
             None,
         ]
+    );
+    assert_eq!(
+        config.windows[0].tabs[0].layout.thinnest_chrome_border(),
+        Some(0.4)
     );
 }

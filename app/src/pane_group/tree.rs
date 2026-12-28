@@ -50,6 +50,9 @@ pub struct PaneData {
     pub root: PaneNode,
     len: usize,
     hidden_panes: Vec<HiddenPane>,
+    /// Overrides how thick the divider lines are drawn. Only the line
+    /// changes; the area that can be dragged to resize stays the same.
+    divider_thickness: Option<f32>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -209,7 +212,12 @@ impl PaneData {
             root: PaneNode::Leaf(pane_id),
             len: 1,
             hidden_panes: Vec::new(),
+            divider_thickness: None,
         }
+    }
+
+    pub fn set_divider_thickness(&mut self, divider_thickness: Option<f32>) {
+        self.divider_thickness = divider_thickness;
     }
 
     pub fn visible_pane_count(&self) -> usize {
@@ -254,6 +262,7 @@ impl PaneData {
             root,
             len,
             hidden_panes: Vec::new(),
+            divider_thickness: None,
         }
     }
 
@@ -516,7 +525,9 @@ impl PaneData {
     pub fn render(&self, theme: &WarpTheme, app: &AppContext) -> Box<dyn Element> {
         match &self.root {
             PaneNode::Leaf(pane) => pane.render(app),
-            PaneNode::Branch(node) => node.render(theme, &self.hidden_panes, app),
+            PaneNode::Branch(node) => {
+                node.render(theme, &self.hidden_panes, self.divider_thickness, app)
+            }
         }
     }
 
@@ -721,6 +732,7 @@ impl PaneNode {
         &self,
         theme: &WarpTheme,
         hidden_panes: &Vec<HiddenPane>,
+        divider_thickness: Option<f32>,
         app: &AppContext,
     ) -> Box<dyn Element> {
         match self {
@@ -736,7 +748,7 @@ impl PaneNode {
                     })
                     .finish()
             }
-            PaneNode::Branch(branch) => branch.render(theme, hidden_panes, app),
+            PaneNode::Branch(branch) => branch.render(theme, hidden_panes, divider_thickness, app),
         }
     }
 
@@ -1057,6 +1069,7 @@ impl PaneBranch {
         &self,
         theme: &WarpTheme,
         hidden_panes: &Vec<HiddenPane>,
+        divider_thickness: Option<f32>,
         app: &AppContext,
     ) -> Box<dyn Element> {
         let mut parent = match self.axis {
@@ -1089,7 +1102,11 @@ impl PaneBranch {
             }
 
             parent.add_child(
-                Shrinkable::new(flex_value, node.render(theme, hidden_panes, app)).finish(),
+                Shrinkable::new(
+                    flex_value,
+                    node.render(theme, hidden_panes, divider_thickness, app),
+                )
+                .finish(),
             );
             if let Some(divider) = dividers.next() {
                 if matches!(node, PaneNode::Leaf(id) if pane_hidden_for_move(hidden_panes, id)) {
@@ -1116,7 +1133,7 @@ impl PaneBranch {
         // (the reason we have to do it this way is explained in the large comment above)
         for (divider, position_id) in divider_positions {
             let divider_element = if FeatureFlag::MinimalistUI.is_enabled() {
-                create_minimalist_divider(self.axis, divider, theme)
+                create_minimalist_divider(self.axis, divider, divider_thickness, theme)
             } else {
                 create_divider(self.axis, divider, theme)
             };
@@ -1457,8 +1474,10 @@ fn create_divider(
 fn create_minimalist_divider(
     direction: SplitDirection,
     item: &Divider,
+    thickness: Option<f32>,
     theme: &WarpTheme,
 ) -> Box<dyn Element> {
+    let thickness = thickness.unwrap_or_else(get_divider_thickness);
     let divider = ConstrainedBox::new(
         Rect::new()
             .with_background(theme.split_pane_border_color())
@@ -1473,18 +1492,14 @@ fn create_minimalist_divider(
     let border_id = item.id;
     let mouse_state = item.mouse_state.clone();
     let hoverable = Hoverable::new(item.mouse_state.clone(), |_| match direction {
-        SplitDirection::Horizontal => {
-            Container::new(divider.with_width(get_divider_thickness()).finish())
-                .with_padding_left(DIVIDER_RESIZE_PADDING)
-                .with_padding_right(DIVIDER_RESIZE_PADDING)
-                .finish()
-        }
-        SplitDirection::Vertical => {
-            Container::new(divider.with_height(get_divider_thickness()).finish())
-                .with_padding_top(DIVIDER_RESIZE_PADDING)
-                .with_padding_bottom(DIVIDER_RESIZE_PADDING)
-                .finish()
-        }
+        SplitDirection::Horizontal => Container::new(divider.with_width(thickness).finish())
+            .with_padding_left(DIVIDER_RESIZE_PADDING)
+            .with_padding_right(DIVIDER_RESIZE_PADDING)
+            .finish(),
+        SplitDirection::Vertical => Container::new(divider.with_height(thickness).finish())
+            .with_padding_top(DIVIDER_RESIZE_PADDING)
+            .with_padding_bottom(DIVIDER_RESIZE_PADDING)
+            .finish(),
     })
     .on_mouse_down(move |ctx, _, position| {
         ctx.dispatch_typed_action(divider_mouse_down_action(

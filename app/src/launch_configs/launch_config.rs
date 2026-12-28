@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use ordered_float::OrderedFloat;
 use serde::{Deserialize, Deserializer, Serialize};
 use warp_core::ui::theme::AnsiColorIdentifier;
 
@@ -70,6 +71,10 @@ pub struct WindowChromeTemplate {
     /// Opacity (0-100) of a tint over the window background. `0` draws no
     /// tint.
     pub tint_opacity: u8,
+    /// A message shown briefly as a toast when the window opens, e.g. a
+    /// reminder of a shortcut this window is meant to be used with.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub toast: Option<String>,
 }
 
 /// Per-pane chrome a launch config can ask for, so panes that look alike
@@ -80,8 +85,10 @@ pub struct PaneChromeTemplate {
     /// Color of the border and tint below, as `#rrggbb`. A pane without a
     /// parseable color draws neither.
     pub color: String,
-    /// Width in pixels of a border around the pane. `0` draws no border.
-    pub border_width: u8,
+    /// Width in pixels of a border around the pane, which may be a fraction
+    /// for a hairline. `0` draws no border. The dividers of the tab are
+    /// drawn at the thinnest pane border, so they do not outweigh it.
+    pub border_width: OrderedFloat<f32>,
     /// Opacity (0-100) of a tint over the pane background. `0` draws no
     /// tint.
     pub tint_opacity: u8,
@@ -347,6 +354,21 @@ impl TabTemplate {
 }
 
 impl PaneTemplateType {
+    /// The thinnest border any pane in this layout asks for through its
+    /// chrome, if one does.
+    pub fn thinnest_chrome_border(&self) -> Option<f32> {
+        match self {
+            PaneTemplateType::PaneTemplate { chrome, .. } => chrome
+                .as_ref()
+                .map(|chrome| chrome.border_width.into_inner())
+                .filter(|width| *width > 0.),
+            PaneTemplateType::PaneBranchTemplate { panes, .. } => panes
+                .iter()
+                .filter_map(Self::thinnest_chrome_border)
+                .reduce(f32::min),
+        }
+    }
+
     fn add_commands_to_startup_pane(&mut self, tab_commands: Vec<CommandTemplate>) -> bool {
         match self {
             PaneTemplateType::PaneTemplate { commands, .. } => {

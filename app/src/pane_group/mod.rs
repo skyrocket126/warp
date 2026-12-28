@@ -1334,7 +1334,8 @@ impl PaneGroup {
         view_size: Vector2F,
         model_event_sender: Option<SyncSender<ModelEvent>>,
     ) -> (PaneData, InitialFocus) {
-        let (leftmost_pane_id, pane_data, initial_focus) =
+        let divider_thickness = root.thinnest_chrome_border();
+        let (leftmost_pane_id, mut pane_data, initial_focus) =
             PaneGroup::pane_tree_from_template_recursive(
                 root,
                 resources,
@@ -1345,6 +1346,7 @@ impl PaneGroup {
                 view_size,
                 model_event_sender,
             );
+        pane_data.set_divider_thickness(divider_thickness);
         if initial_focus.focused_pane.is_some() && initial_focus.active_session.is_some() {
             (pane_data, initial_focus)
         } else {
@@ -1420,7 +1422,7 @@ impl PaneGroup {
                             .ok()?;
                     Some(pane::PaneChrome {
                         color,
-                        border_width: chrome.border_width,
+                        border_width: chrome.border_width.into_inner(),
                         tint_opacity: chrome.tint_opacity,
                     })
                 });

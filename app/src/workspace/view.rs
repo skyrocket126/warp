@@ -3952,6 +3952,11 @@ impl Workspace {
                 // can still be opened from the tab bar.
                 self.vertical_tabs_panel_open = false;
             }
+            if let Some(message) = chrome.toast.clone() {
+                self.toast_stack.update(ctx, |view, ctx| {
+                    view.add_ephemeral_toast(DismissibleToast::default(message), ctx);
+                });
+            }
             self.chrome = chrome;
         }
 

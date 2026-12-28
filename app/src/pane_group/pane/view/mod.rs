@@ -427,9 +427,8 @@ impl<P: BackingView> View for PaneView<P> {
         if pane_configuration.show_accent_border {
             let border = Border::all(2.).with_border_fill(appearance.theme().accent());
             container = container.with_border(border);
-        } else if let Some(chrome) = chrome.filter(|chrome| chrome.border_width > 0) {
-            let border =
-                Border::all(f32::from(chrome.border_width)).with_border_color(chrome.color);
+        } else if let Some(chrome) = chrome.filter(|chrome| chrome.border_width > 0.) {
+            let border = Border::all(chrome.border_width).with_border_color(chrome.color);
             container = container.with_border(border);
         }
 
