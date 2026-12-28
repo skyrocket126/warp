@@ -1377,6 +1377,7 @@ impl PaneGroup {
                 is_focused,
                 pane_mode,
                 shell,
+                chrome,
             } => {
                 let uuid = Uuid::new_v4();
 
@@ -1412,6 +1413,20 @@ impl PaneGroup {
                         ctx,
                     ),
                 };
+
+                let chrome = chrome.and_then(|chrome| {
+                    let color =
+                        warp_core::ui::color::hex_color::coloru_from_hex_string(&chrome.color)
+                            .ok()?;
+                    Some(pane::PaneChrome {
+                        color,
+                        border_width: chrome.border_width,
+                        tint_opacity: chrome.tint_opacity,
+                    })
+                });
+                if chrome.is_some() {
+                    view.update(ctx, |terminal, ctx| terminal.set_pane_chrome(chrome, ctx));
+                }
 
                 let has_commands = !commands.is_empty();
 

@@ -7,6 +7,7 @@ pub use header::PaneHeaderAction::CustomAction as PaneHeaderCustomAction;
 pub use header_content::{
     HeaderContent, HeaderRenderContext, StandardHeader, StandardHeaderOptions,
 };
+use pathfinder_color::ColorU;
 use pathfinder_geometry::rect::RectF;
 use warp_core::ui::appearance::Appearance;
 use warpui::elements::{
@@ -417,8 +418,18 @@ impl<P: BackingView> View for PaneView<P> {
         column.add_child(Shrinkable::new(1., ChildView::new(&active_child).finish()).finish());
 
         let mut container = Container::new(column.finish());
+        let chrome = pane_configuration.chrome();
+        if let Some(chrome) = chrome.filter(|chrome| chrome.tint_opacity > 0) {
+            let alpha = (u16::from(chrome.tint_opacity.min(100)) * 255 / 100) as u8;
+            let ColorU { r, g, b, .. } = chrome.color;
+            container = container.with_background_color(ColorU::new(r, g, b, alpha));
+        }
         if pane_configuration.show_accent_border {
             let border = Border::all(2.).with_border_fill(appearance.theme().accent());
+            container = container.with_border(border);
+        } else if let Some(chrome) = chrome.filter(|chrome| chrome.border_width > 0) {
+            let border =
+                Border::all(f32::from(chrome.border_width)).with_border_color(chrome.color);
             container = container.with_border(border);
         }
 

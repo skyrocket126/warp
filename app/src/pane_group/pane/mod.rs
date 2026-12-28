@@ -32,6 +32,7 @@ pub mod workflow_pane;
 use std::any::Any;
 use std::fmt::Display;
 
+use pathfinder_color::ColorU;
 use serde::{Deserialize, Serialize};
 use url::Url;
 #[cfg(feature = "local_fs")]
@@ -683,6 +684,16 @@ where
     }
 }
 
+/// A border and background tint that mark a pane with a fixed color.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PaneChrome {
+    pub color: ColorU,
+    /// Width in pixels of the border. `0` draws no border.
+    pub border_width: u8,
+    /// Opacity (0-100) of the background tint. `0` draws no tint.
+    pub tint_opacity: u8,
+}
+
 /// A helper struct to group together pane-agnostic properties.
 /// Implemented as a model so that underlying panes and the generic
 /// views ([`PaneView`] and [`PaneHeader`]) can communicate changes
@@ -695,6 +706,10 @@ pub struct PaneConfiguration {
 
     /// If true, we draw an accent border around the pane.
     show_accent_border: bool,
+
+    /// A fixed-color border and tint for this pane, when a launch config
+    /// asked for one.
+    chrome: Option<PaneChrome>,
 
     /// Pane views set this when they have an open modal. We dim the pane header along with the
     /// pane contents.
@@ -720,6 +735,7 @@ impl PaneConfiguration {
             custom_vertical_tabs_title: None,
             show_active_pane_indicator: false,
             show_accent_border: false,
+            chrome: None,
             has_open_modal: false,
             dim_even_if_focused: false,
             header_left_inset: 0.,
@@ -811,6 +827,15 @@ impl PaneConfiguration {
         ctx: &mut ModelContext<Self>,
     ) {
         self.show_accent_border = show_accent_border;
+        ctx.emit(PaneConfigurationEvent::ShowAccentBorderUpdated);
+    }
+
+    pub fn chrome(&self) -> Option<PaneChrome> {
+        self.chrome
+    }
+
+    pub fn set_chrome(&mut self, chrome: Option<PaneChrome>, ctx: &mut ModelContext<Self>) {
+        self.chrome = chrome;
         ctx.emit(PaneConfigurationEvent::ShowAccentBorderUpdated);
     }
 

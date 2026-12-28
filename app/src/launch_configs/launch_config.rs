@@ -72,6 +72,21 @@ pub struct WindowChromeTemplate {
     pub tint_opacity: u8,
 }
 
+/// Per-pane chrome a launch config can ask for, so panes that look alike
+/// (e.g. one SSH host each) stay distinguishable inside a split.
+#[derive(Clone, Serialize, Deserialize, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct PaneChromeTemplate {
+    /// Color of the border and tint below, as `#rrggbb`. A pane without a
+    /// parseable color draws neither.
+    pub color: String,
+    /// Width in pixels of a border around the pane. `0` draws no border.
+    pub border_width: u8,
+    /// Opacity (0-100) of a tint over the pane background. `0` draws no
+    /// tint.
+    pub tint_opacity: u8,
+}
+
 /// A tab group as stored in a launch config.
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
 pub struct TabGroupTemplate {
@@ -230,6 +245,10 @@ pub enum PaneTemplateType {
         /// Sourced from the `shell` field of a tab config pane node.
         #[serde(skip_serializing_if = "Option::is_none", default)]
         shell: Option<String>,
+        /// Border and background tint for this pane. Only hand-authored
+        /// configs set this; it is not captured when a config is saved.
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        chrome: Option<PaneChromeTemplate>,
     },
     PaneBranchTemplate {
         split_direction: SplitDirection,
@@ -268,6 +287,7 @@ impl TryFrom<PaneNodeSnapshot> for PaneTemplateType {
                     is_focused: Some(leaf.is_focused),
                     pane_mode: PaneMode::Terminal,
                     shell: None,
+                    chrome: None,
                 }),
                 // Currently, notebook panes cannot be saved in launch configurations.
                 LeafContents::Notebook(_)
@@ -426,6 +446,7 @@ pub fn make_mock_single_window_launch_config() -> LaunchConfig {
                         commands: vec!["echo test_command".into()],
                         pane_mode: PaneMode::Terminal,
                         shell: None,
+                        chrome: None,
                     },
                     commands: Vec::new(),
                     color: None,
@@ -439,6 +460,7 @@ pub fn make_mock_single_window_launch_config() -> LaunchConfig {
                         commands: vec!["echo test_command_on_another_tab".into()],
                         pane_mode: PaneMode::Terminal,
                         shell: None,
+                        chrome: None,
                     },
                     commands: Vec::new(),
                     color: None,

@@ -9862,6 +9862,17 @@ impl TerminalView {
         });
     }
 
+    pub fn set_pane_chrome(
+        &mut self,
+        chrome: Option<crate::pane_group::pane::PaneChrome>,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.pane_configuration.update(ctx, |pane_config, ctx| {
+            pane_config.set_chrome(chrome, ctx);
+            ctx.notify();
+        });
+    }
+
     /// Receiving the warpui::Event::KeyDown event from a child element.
     /// Generally, this should be control characters rather than printable characters.
     fn keydown_on_terminal(&mut self, characters: &str, ctx: &mut ViewContext<Self>) {

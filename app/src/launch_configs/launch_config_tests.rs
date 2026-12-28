@@ -2,7 +2,9 @@ use std::path::PathBuf;
 
 use warp_core::ui::theme::AnsiColorIdentifier;
 
-use super::{CommandTemplate, LaunchConfig, PaneMode, PaneTemplateType, TabTemplate};
+use super::{
+    CommandTemplate, LaunchConfig, PaneChromeTemplate, PaneMode, PaneTemplateType, TabTemplate,
+};
 use crate::app_state::{
     AppState, BranchSnapshot, LeafContents, LeafSnapshot, NotebookPaneSnapshot, PaneFlex,
     PaneNodeSnapshot, SplitDirection, TabGroupSnapshot, TabSnapshot, TerminalPaneSnapshot,
@@ -123,6 +125,7 @@ fn test_config_from_snapshot_flattens_single_pane() {
             commands: vec![],
             pane_mode: PaneMode::Terminal,
             shell: None,
+            chrome: None,
         },
     )
 }
@@ -196,6 +199,7 @@ fn test_config_from_snapshot_filters_panes() {
                     commands: vec![],
                     pane_mode: PaneMode::Terminal,
                     shell: None,
+                    chrome: None,
                 },
                 PaneTemplateType::PaneTemplate {
                     is_focused: Some(false),
@@ -203,6 +207,7 @@ fn test_config_from_snapshot_filters_panes() {
                     commands: vec![],
                     pane_mode: PaneMode::Terminal,
                     shell: None,
+                    chrome: None,
                 },
             ]
         }
@@ -260,6 +265,7 @@ windows:
             is_focused: None,
             pane_mode: PaneMode::Terminal,
             shell: None,
+            chrome: None,
         }
     );
 }
@@ -297,6 +303,7 @@ windows:
                     is_focused: Some(false),
                     pane_mode: PaneMode::Terminal,
                     shell: None,
+                    chrome: None,
                 },
                 PaneTemplateType::PaneTemplate {
                     cwd: PathBuf::from("/tmp/right"),
@@ -307,6 +314,7 @@ windows:
                     is_focused: Some(true),
                     pane_mode: PaneMode::Terminal,
                     shell: None,
+                    chrome: None,
                 },
             ],
         }
@@ -347,6 +355,7 @@ windows:
                     is_focused: None,
                     pane_mode: PaneMode::Terminal,
                     shell: None,
+                    chrome: None,
                 },
                 PaneTemplateType::PaneTemplate {
                     cwd: PathBuf::from("/tmp/right"),
@@ -354,6 +363,7 @@ windows:
                     is_focused: None,
                     pane_mode: PaneMode::Terminal,
                     shell: None,
+                    chrome: None,
                 },
             ],
         }
@@ -689,6 +699,7 @@ fn tab_in_group(group: Option<usize>) -> TabTemplate {
             is_focused: None,
             pane_mode: PaneMode::Terminal,
             shell: None,
+            chrome: None,
         },
         commands: vec![],
         color: None,
@@ -750,5 +761,50 @@ fn test_resolve_group_memberships_drops_out_of_range_indices() {
     assert_eq!(
         super::resolve_group_memberships(&tabs, 1),
         vec![None, Some(0)]
+    );
+}
+
+#[test]
+fn test_pane_chrome_is_read_from_a_hand_authored_config() {
+    let config: LaunchConfig = serde_yaml::from_str(
+        r##"
+name: Pane Chrome
+windows:
+  - tabs:
+      - layout:
+          split_direction: horizontal
+          panes:
+            - cwd: /tmp/left
+              chrome:
+                color: "#ff5555"
+                border_width: 1
+                tint_opacity: 8
+            - cwd: /tmp/right
+"##,
+    )
+    .expect("launch config should parse");
+
+    let PaneTemplateType::PaneBranchTemplate { panes, .. } = &config.windows[0].tabs[0].layout
+    else {
+        panic!("expected a split layout");
+    };
+    let chromes = panes
+        .iter()
+        .map(|pane| match pane {
+            PaneTemplateType::PaneTemplate { chrome, .. } => chrome.clone(),
+            PaneTemplateType::PaneBranchTemplate { .. } => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        chromes,
+        vec![
+            Some(PaneChromeTemplate {
+                color: "#ff5555".to_string(),
+                border_width: 1,
+                tint_opacity: 8,
+            }),
+            None,
+        ]
     );
 }
