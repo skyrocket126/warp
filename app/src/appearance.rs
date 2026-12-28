@@ -102,6 +102,13 @@ impl AppearanceManager {
                         appearance.set_line_height_ratio(new_line_height_ratio, ctx);
                     });
                 }
+                FontSettingsChangedEvent::WideCharFontName { .. } => {
+                    load_wide_char_font_family(ctx);
+                    Appearance::handle(ctx).update(ctx, |_, ctx| ctx.invalidate_all_views());
+                }
+                FontSettingsChangedEvent::WideCharFontScale { .. } => {
+                    Appearance::handle(ctx).update(ctx, |_, ctx| ctx.invalidate_all_views());
+                }
                 FontSettingsChangedEvent::AIFontName { .. } => {
                     let font_name = FontSettings::as_ref(ctx).ai_font_name.value().clone();
                     if let Some(new_family) = get_or_load_font_family(&font_name, ctx) {
@@ -397,6 +404,18 @@ fn get_or_load_font_family(font_name: &str, ctx: &mut AppContext) -> Option<Fami
     })
 }
 
+/// Loads the font configured for double-width characters, so that the terminal grid can look it
+/// up by name while painting.
+fn load_wide_char_font_family(ctx: &mut AppContext) {
+    let font_name = FontSettings::as_ref(ctx)
+        .wide_char_font_name
+        .value()
+        .clone();
+    if !font_name.is_empty() {
+        get_or_load_font_family(&font_name, ctx);
+    }
+}
+
 fn build_appearance(ctx: &mut AppContext) -> Appearance {
     let default_monospace_font_family = load_default_monospace_font_family(ctx)
         .expect("unable to load default monospace font family");
@@ -407,6 +426,7 @@ fn build_appearance(ctx: &mut AppContext) -> Appearance {
     let am_font_name = FontSettings::as_ref(ctx).ai_font_name.value().clone();
 
     let monospace_font_family_from_settings = get_or_load_font_family(&monospace_font_name, ctx);
+    load_wide_char_font_family(ctx);
 
     let ui_font_family =
         load_default_ui_font_family(ctx).expect("unable to load default ui font family");

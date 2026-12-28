@@ -9,6 +9,7 @@ use std::ops::{Range, RangeInclusive};
 
 use lazy_static::lazy_static;
 use num_traits::Float as _;
+use settings::Setting as _;
 use unicode_width::UnicodeWidthChar;
 use warp_core::ui::color::ContrastingColor;
 use warp_core::ui::color::contrast::MinimumAllowedContrast;
@@ -41,7 +42,7 @@ pub use self::cell_glyph_cache::CellGlyphCache;
 use self::cell_type::{CellType, IsFocused, Secret};
 use super::block_filter::{BLOCK_FILTER_DOTTED_LINE_DASH, BLOCK_FILTER_DOTTED_LINE_WIDTH};
 use super::blockgrid_renderer::GridRenderParams;
-use crate::settings::EnforceMinimumContrast;
+use crate::settings::{EnforceMinimumContrast, FontSettings};
 use crate::terminal::grid_size_util::calculate_grid_baseline_position;
 use crate::terminal::{SizeInfo, color};
 
@@ -506,7 +507,10 @@ fn render_grid_without_ligatures<'a>(
 
     // To avoid selecting the correct font on every cell render we use a cache that adds `FontId`s
     // to the cache only when needed.
-    let mut font_id_cache = FontIdCache::new(default_font_id);
+    let mut font_id_cache = FontIdCache::new(
+        default_font_id,
+        WideCharFont::from_settings(font_cache, app),
+    );
 
     let mut minimal_contrast_cache = MinimalContrastCache::new();
 
@@ -1684,15 +1688,85 @@ struct FontIdCache {
     /// a real cost), and we're doing this lookup for every cell on every
     /// render.
     font_ids: [Option<FontId>; FontStyle::VARIANT_COUNT],
+    /// The font configured for double-width characters, if any.
+    wide_char_font: Option<WideCharFont>,
+    /// Same as `font_ids`, for the wide character font.
+    wide_char_font_ids: [Option<FontId>; FontStyle::VARIANT_COUNT],
 }
 
 impl FontIdCache {
-    fn new(default_font_id: FontId) -> Self {
+    fn new(default_font_id: FontId, wide_char_font: Option<WideCharFont>) -> Self {
         let mut cache = Self {
             font_ids: [None; FontStyle::VARIANT_COUNT],
+            wide_char_font,
+            wide_char_font_ids: [None; FontStyle::VARIANT_COUNT],
         };
         cache.font_ids[FontStyle::Default as usize] = Some(default_font_id);
         cache
+    }
+}
+
+/// The font that double-width characters (e.g. CJK) are drawn with, instead of the terminal font
+/// and its system fallbacks.
+///
+/// A terminal font without CJK glyphs leaves the choice to the system fallback, which tends to
+/// pick a proportional UI font whose glyphs are much narrower than the two cells they occupy.
+/// Naming the font and scaling it lets double-width text fill its cells without changing the
+/// terminal font.
+#[derive(Clone, Copy)]
+struct WideCharFont {
+    family: FamilyId,
+    /// Multiplier on the terminal font size.
+    scale: f32,
+}
+
+impl WideCharFont {
+    /// Reads the font from the settings. Returns `None` if no font is configured or the
+    /// configured font is not loaded.
+    fn from_settings(font_cache: &warpui::fonts::Cache, app: &AppContext) -> Option<Self> {
+        let settings = FontSettings::as_ref(app);
+        let font_name = settings.wide_char_font_name.value();
+        if font_name.is_empty() {
+            return None;
+        }
+        let family = font_cache.family_id_for_name(font_name)?;
+        let scale = *settings.wide_char_font_scale.value();
+        Some(Self {
+            family,
+            scale: if scale.is_finite() && scale > 0. {
+                scale
+            } else {
+                1.
+            },
+        })
+    }
+
+    /// Returns where and at what size to draw `glyph_id`, given the baseline origin and font size
+    /// it would have in the terminal font: scaled, horizontally centered in its cells, and with
+    /// the middle of its em box kept at the same height.
+    fn glyph_placement(
+        &self,
+        origin: Vector2F,
+        cell_size: Vector2F,
+        glyph_id: warpui::fonts::GlyphId,
+        font_id: FontId,
+        font_size: f32,
+        font_cache: &warpui::fonts::Cache,
+    ) -> (Vector2F, f32) {
+        let scaled_font_size = font_size * self.scale;
+        let advance = font_cache
+            .glyph_advance(font_id, scaled_font_size, glyph_id)
+            .map_or(scaled_font_size, |advance| advance.x());
+        // Descent is negative, so this is the height of the middle of the em box above the
+        // baseline.
+        let em_center = |font_size: f32| {
+            (font_cache.ascent(font_id, font_size) + font_cache.descent(font_id, font_size)) / 2.
+        };
+        let offset = vec2f(
+            (cell_size.x() - advance) / 2.,
+            em_center(scaled_font_size) - em_center(font_size),
+        );
+        (origin + offset, scaled_font_size)
     }
 }
 
@@ -1750,22 +1824,44 @@ fn render_cell_glyph(
     let font_style: FontStyle = flags.into();
     let properties = font_style.to_properties();
 
-    let font_id = font_id_cache.font_ids[font_style as usize]
+    let font_id = *font_id_cache.font_ids[font_style as usize]
         .get_or_insert_with(|| ctx.font_cache.select_font(font_family, properties));
 
+    // A double-width character is drawn with the wide character font when that font has it.
+    let wide_char_font = font_id_cache
+        .wide_char_font
+        .filter(|_| cell.flags().intersects(Flags::WIDE_CHAR));
+    let wide_char_glyph = match (cell_content, wide_char_font) {
+        (CharOrStr::Char(char), Some(wide_char_font)) => {
+            let wide_char_font_id = *font_id_cache.wide_char_font_ids[font_style as usize]
+                .get_or_insert_with(|| {
+                    ctx.font_cache
+                        .select_font(wide_char_font.family, properties)
+                });
+            glyphs
+                .glyph_for_char(char, wide_char_font_id, ctx.font_cache)
+                // A glyph from another font is a system fallback for the wide character font.
+                // Leave those to the terminal font's own fallbacks.
+                .filter(|(_, glyph_font_id)| *glyph_font_id == wide_char_font_id)
+                .map(|glyph| (glyph, wide_char_font))
+        }
+        _ => None,
+    };
+
     let glyph_and_font = match cell_content {
+        _ if wide_char_glyph.is_some() => wide_char_glyph.map(|(glyph, _)| glyph),
         // Special-case whitespace, which doesn't need rendering.  We
         // explicitly check these two chars instead of using
         // `char::is_whitespace` for performance reasons.
         CharOrStr::Char(' ' | '\t') => None,
-        CharOrStr::Char(char) => glyphs.glyph_for_char(char, *font_id, ctx.font_cache),
+        CharOrStr::Char(char) => glyphs.glyph_for_char(char, font_id, ctx.font_cache),
         // Certain zerowidth characters, such as emoji presentation selectors, can affect the underlying glyph and
         // change the rendering. Hence, we need to layout/render the text as a combined string, instead of simply
         // the single character. For example, in \0x2601\0xFE0F, the FE0F selector causes ☁️ to be changed from a
         // 1-width char to a 2-width char.
         CharOrStr::Str(content_with_zerowidth) => glyphs.glyph_for_string(
             content_with_zerowidth,
-            *font_id,
+            font_id,
             ctx.font_cache,
             font_family,
             font_size,
@@ -1790,6 +1886,17 @@ fn render_cell_glyph(
             // Add FontId as part of the hashkey since characters with different
             // fonts will have different glyph ids.
             if let Some((glyph_id, font_id)) = glyph_and_font {
+                let (origin, font_size) = match wide_char_glyph {
+                    Some((_, wide_char_font)) => wide_char_font.glyph_placement(
+                        origin,
+                        cell_size,
+                        glyph_id,
+                        font_id,
+                        font_size,
+                        ctx.font_cache,
+                    ),
+                    None => (origin, font_size),
+                };
                 // If we don't have special handling for the character, draw the
                 // glyph from the font.
                 ctx.scene
