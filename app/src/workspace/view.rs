@@ -3946,7 +3946,7 @@ impl Workspace {
         // containers sharing one id. `resolve_group_memberships` collapses that
         // to the first run of each group; see its docs for why.
         if let Some(chrome) = window.chrome.clone() {
-            if chrome.hide_tab_bar {
+            if chrome.hide_tab_bar || chrome.hide_vertical_tabs_panel {
                 // With vertical tabs the tab list lives in a side panel
                 // rather than the tab bar, so start with it closed too. It
                 // can still be opened from the tab bar.

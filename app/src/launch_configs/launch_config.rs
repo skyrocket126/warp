@@ -61,6 +61,9 @@ pub struct WindowChromeTemplate {
     /// regardless of the app-wide workspace decoration setting, and start
     /// with the vertical tabs panel closed.
     pub hide_tab_bar: bool,
+    /// Start with the vertical tabs panel closed, without hiding the tab
+    /// bar. The panel can still be opened from the tab bar.
+    pub hide_vertical_tabs_panel: bool,
     /// Color of the border and tint below, as `#rrggbb`. Defaults to the
     /// active tab's color; a window with neither draws no border or tint.
     #[serde(skip_serializing_if = "Option::is_none")]
